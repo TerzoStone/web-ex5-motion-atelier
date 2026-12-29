@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>5.4 焦点轮播与手势拖拽设计橱窗 — Motion Atelier</title>
+  <link rel="stylesheet" href="css/design-system.css">
+  <style>
+    /* Slide-in Header Banner (Inspired by pra06-10 slideIn @keyframes) */
+    .slidein-banner {
+      overflow: hidden;
+      border-radius: var(--radius-lg);
+      padding: var(--space-5) var(--space-6);
+      background: linear-gradient(125deg, #1d1d1f 0%, #2c3e66 55%, #0071e3 100%);
+      color: #ffffff;
+      margin-bottom: var(--space-5);
+      box-shadow: var(--shadow-md);
+      position: relative;
+    }
+
+    .slidein-banner__content {
+      position: relative;
+      animation: titleSlideIn 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes titleSlideIn {
+      0% {
+        opacity: 0;
+        transform: translateX(-80px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .slidein-banner h1 {
+      margin: 10px 0 6px;
+      font-size: clamp(24px, 3.6vw, 38px);
+      letter-spacing: -0.025em;
+    }
+
+    .slidein-banner p {
+      margin: 0;
+      font-size: 14.5px;
+      color: rgba(255, 255, 255, 0.84);
+      max-width: 68ch;
+    }
+
+    /* ==============================================================
+       PART A: Auto-Carousel + Hover Segmented Navigation (pra06-9)
+       ============================================================== */
+    .carousel-section {
+      padding: var(--space-5);
+      margin-bottom: var(--space-6);
+    }
+
+    .carousel-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
+    }
+
+    .carousel-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      padding: 5px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      margin-bottom: var(--space-4);
+    }
+
+    .carousel-tab {
+      min-height: var(--touch-min);
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.28s var(--ease-apple);
+    }
+
+    .carousel-tab:hover {
+      color: var(--ink-primary);
+      background: rgba(0, 0, 0, 0.04);
+    }
+
+    .carousel-tab.is-active {
+      background: var(--bg-surface);
+      color: var(--accent-blue);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
+    }
+
+    /* Progress underline inside active tab */
+    .carousel-tab__bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 4px;
+      height: 2.5px;
+      border-radius: 99px;
+      background: var(--accent-blue);
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+
+    .carousel-tab.is-active .carousel-tab__bar {
+      animation: tabProgress 4s linear forwards;
+    }
+
+    .carousel-shell.is-paused .carousel-tab.is-active .carousel-tab__bar {
+      animation-play-state: paused;
+    }
+
+    @keyframes tabProgress {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    .carousel-viewport {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-hairline);
+      touch-action: pan-y;
+    }
+
+    .carousel-track {
+      display: flex;
+      width: 400%;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .carousel-slide {
+      width: 25%;
+      flex-shrink: 0;
+      min-height: 310px;
+      padding: var(--space-6) 72px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: var(--space-5);
+      align-items: center;
+      color: #ffffff;
+    }
+
+    .c-slide-0 { background: linear-gradient(135deg, #0b132b 0%, #1d4ed8 100%); }
+    .c-slide-1 { background: linear-gradient(135deg, #2e1065 0%, #7c3aed 100%); }
+    .c-slide-2 { background: linear-gradient(135deg, #082f49 0%, #0284c7 100%); }
+    .c-slide-3 { background: linear-gradient(135deg, #064e3b 0%, #10b981 100%); }
+
+    .carousel-slide h3 {
+      margin: 10px 0 10px;
+      font-size: clamp(22px, 3vw, 32px);
+      letter-spacing: -0.02em;
+    }
+
+    .carousel-slide p {
+      margin: 0;
+      font-size: 14.5px;
+      color: rgba(255, 255, 255, 0.86);
+      line-height: 1.65;
+    }
+
+    .slide-mock {
+      padding: 18px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: grid;
+      gap: 10px;
+    }
+
+    .slide-mock__row {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .carousel-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #ffffff;
+      font-size: 20px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: all var(--dur-fast) var(--ease-apple);
+      z-index: 5;
+    }
+
+    .carousel-arrow:hover {
+      background: rgba(255, 255, 255, 0.28);
+      transform: translateY(-50%) scale(1.06);
+    }
+
+    .carousel-arrow--prev { left: 14px; }
+    .carousel-arrow--next { right: 14px; }
+
+    /* ==============================================================
+       PART B: Gesture-Draggable Rail + Live Style Swapper (pra06-10)
+       ============================================================== */
+    .studio-section {
+      padding: var(--space-5);
+    }
+
+    .studio-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-5);
+      align-items: stretch;
+      margin-bottom: var(--space-5);
+    }
+
+    /* Live Morphing UI Preview Card (Swaps Style Like pra06-10 Swapper) */
+    .preview-canvas {
+      border-radius: var(--radius-md);
+      padding: var(--space-5);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      min-height: 250px;
+      transition: background-color 0.45s var(--ease-apple);
+    }
+
+    .morph-widget {
+      width: 100%;
+      max-width: 360px;
+      padding: 22px;
+      border-radius: 22px;
+      background: #ffffff;
+      color: #1d1d1f;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.09);
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .morph-widget__badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(0, 113, 227, 0.12);
+      color: #0071e3;
+      margin-bottom: 10px;
+      transition: all 0.4s ease;
+    }
+
+    .morph-widget h4 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .morph-widget p {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      opacity: 0.78;
+    }
+
+    .morph-widget__cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 0 18px;
+      border-radius: 99px;
+      background: #0071e3;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.4s var(--ease-apple);
+    }
+
+    /* 6 Bookmark Design System Morph Themes */
+    .morph-widget[data-theme="apple"] {
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #1d1d1f;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.1);
+    }
+    .morph-widget[data-theme="material"] {
+      border-radius: 28px;
+      background: #f3edf7;
+      color: #1d1b20;
+      border-color: #cac4d0;
+      box-shadow: 0 10px 24px rgba(103, 80, 164, 0.16);
+    }
+    .morph-widget[data-theme="material"] .morph-widget__badge { background: #eaddff; color: #21005d; }
+    .morph-widget[data-theme="material"] .morph-widget__cta { background: #6750a4; border-radius: 99px; }
+
+    .morph-widget[data-theme="fluent"] {
+      border-radius: 12px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.92), rgba(235,244,255,0.88));
+      color: #242424;
+      border-color: rgba(0, 120, 212, 0.25);
+      box-shadow: 0 8px 20px rgba(0, 120, 212, 0.14);
+    }
+    .morph-widget[data-theme="fluent"] .morph-widget__badge { background: #ebf3fc; color: #0f6cbd; border-radius: 6px; }
+    .morph-widget[data-theme="fluent"] .morph-widget__cta { background: #0f6cbd; border-radius: 6px; }
+
+    .morph-widget[data-theme="carbon"] {
+      border-radius: 0px;
+      background: #161616;
+      color: #f4f4f4;
+      border: 1px solid #393939;
+      box-shadow: 0 16px 32px rgba(0, 0, 0, 0.32);
+    }
+    .morph-widget[data-theme="carbon"] .morph-widget__badge { background: #0f62fe; color: #fff; border-radius: 0; }
+    .morph-widget[data-theme="carbon"] .morph-widget__cta { background: #0f62fe; border-radius: 0; }
+
+    .morph-widget[data-theme="atlassian"] {
+      border-radius: 10px;
+      background: #ffffff;
+      color: #172b4d;
+      border: 1px solid #dfe1e6;
+      box-shadow: 0 6px 18px rgba(9, 30, 66, 0.12);
+    }
+    .morph-widget[data-theme="atlassian"] .morph-widget__badge { background: #e9f2ff; color: #0c66e4; border-radius: 4px; }
+    .morph-widget[data-theme="atlassian"] .morph-widget__cta { background: #0c66e4; border-radius: 4px; }
+
+    .morph-widget[data-theme="antd"] {
+      border-radius: 8px;
+      background: #ffffff;
+      color: rgba(0, 0, 0, 0.88);
+      border: 1px solid #d9d9d9;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+    }
+    .morph-widget[data-theme="antd"] .morph-widget__badge { background: #e6f4ff; color: #1677ff; border-radius: 6px; }
+    .morph-widget[data-theme="antd"] .morph-widget__cta { background: #1677ff; border-radius: 6px; }
+
+    .studio-info {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      padding: var(--space-4);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .studio-info h3 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .studio-info p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    /* Draggable Horizontal Rail (Direct Upgrade of pra06-10 #scrollable-div) */
+    .drag-rail-wrap {
+      position: relative;
+    }
+
+    .drag-rail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    #draggableRail {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      padding: 6px 4px 14px;
+      cursor: grab;
+      user-select: none;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+
+    #draggableRail.is-grabbing {
+      cursor: grabbing;
+    }
+
+    .style-card {
+      flex: 0 0 210px;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 2px solid var(--border-hairline);
+      cursor: pointer;
+      transition: transform 0.28s var(--ease-apple), border-color 0.24s ease, box-shadow 0.28s ease;
+    }
+
+    .style-card:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .style-card.is-selected {
+      border-color: var(--accent-blue);
+      box-shadow: 0 10px 24px rgba(0, 113, 227, 0.16);
+    }
+
+    .style-card__swatch {
+      height: 54px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+
+    .style-card__title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .style-card__meta {
+      font-size: 12px;
+      color: var(--ink-tertiary);
+      margin-top: 3px;
+    }
+
+    @media (max-width: 860px) {
+      .carousel-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .carousel-slide {
+        grid-template-columns: 1fr;
+        padding: var(--space-5) 56px;
+      }
+      .studio-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .carousel-slide {
+        padding: var(--space-4) 18px 64px;
+      }
+      .carousel-arrow {
+        top: auto;
+        bottom: 12px;
+        transform: none;
+      }
+      .carousel-arrow:hover {
+        transform: scale(1.06);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container site-nav__inner">
+      <a href="index.html" class="site-brand">
+        <span class="site-brand__mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <line x1="12" y1="22" x2="12" y2="12"></line>
+            <line x1="22" y1="8.5" x2="12" y2="12"></line>
+            <line x1="2" y1="8.5" x2="12" y2="12"></line>
+          </svg>
+        </span>
+        <span>Motion Atelier</span>
+        <span class="site-brand__sub">5.4 轮播与拖拽</span>
+      </a>
+
+      <nav aria-label="主导航">
+        <ul class="nav-links">
+          <li><a href="index.html">总览</a></li>
+          <li><a href="ex5-1.html">5.1 3D 过渡</a></li>
+          <li><a href="ex5-2.html">5.2 视差切屏</a></li>
+          <li><a href="ex5-3.html">5.3 关键帧时计</a></li>
+          <li><a href="ex5-4.html" class="is-active">5.4 轮播与拖拽</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="motionToggle" class="motion-toggle" type="button" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8v4l2.5 2.5"></path>
+          </svg>
+          <span>减弱动效</span>
+        </button>
+        <button id="navBurger" class="nav-burger" type="button" aria-label="展开导航菜单" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
+    <ul class="mobile-drawer__list">
+      <li><a href="index.html"><span>总览 · Motion Atelier</span><span>00</span></a></li>
+      <li><a href="ex5-1.html"><span>5.1 3D 空间折纸与 Transition</span><span>01</span></a></li>
+      <li><a href="ex5-2.html"><span>5.2 全屏视差切屏漫游</span><span>02</span></a></li>
+      <li><a href="ex5-3.html"><span>5.3 星穹精密时计与 @keyframes</span><span>03</span></a></li>
+      <li><a href="ex5-4.html" class="is-active"><span>5.4 焦点轮播与手势拖拽橱窗</span><span>04</span></a></li>
+    </ul>
+  </div>
+
+  <main class="page-shell">
+    <div class="container">
+      <!-- Slide-in Animated Banner (pra06-10 slideIn upgrade) -->
+      <section class="slidein-banner">
+        <div class="slidein-banner__content">
+          <span class="eyebrow" style="background:rgba(255,255,255,0.16);color:#fff;">
+            <span class="eyebrow__dot"></span>实验 5-4 · 融合范例 pra06-9 与 pra06-10
+          </span>
+          <h1>焦点轮播与手势拖拽设计橱窗</h1>
+          <p>上半区实现悬停联动分段导航 + 自动/手势滑动焦点轮播；下半区实现桌面鼠标与移动端触控通用的横向拖拽滑轨与 UI 审美实时换装。</p>
+        </div>
+      </section>
+
+      <!-- PART A: Hover-Synced Auto Carousel (pra06-9) -->
+      <section id="carouselShell" class="card carousel-section carousel-shell reveal">
+        <div class="carousel-top">
+          <div>
+            <h2 class="section-title" style="font-size:22px;">A. 悬停联动自动轮播图</h2>
+            <p class="lead-text" style="font-size:13.5px;">悬停或点击上方标签立即平滑切换，鼠标进入自动暂停，移动端支持左右滑动切换。</p>
+          </div>
+          <span id="carouselStateTag" class="module-tag">自动轮播中 · 4s</span>
+        </div>
+
+        <div class="carousel-tabs" role="tablist" aria-label="轮播主题导航">
+          <button class="carousel-tab is-active" type="button" data-slide="0" role="tab" aria-selected="true">
+            01 · 过渡动效
+            <span class="carousel-tab__bar"></span>
+          </button>
+          <button class="carousel-tab" type="button" data-slide="1" role="tab" aria-selected="false">
+            02 · 3D 空间变换
+            <span class="carousel-tab__bar"></span>
+          </button>
+          <button class="carousel-tab" type="button" data-slide="2" role="tab" aria-selected="false">
+            03 · 关键帧编排
+            <span class="carousel-tab__bar"></span>
+          </button>
+          <button class="carousel-tab" type="button" data-slide="3" role="tab" aria-selected="false">
+            04 · 跨端手势适配
+            <span class="carousel-tab__bar"></span>
+          </button>
+        </div>
+
+        <div id="carouselViewport" class="carousel-viewport">
+          <div id="carouselTrack" class="carousel-track">
+            <article class="carousel-slide c-slide-0">
+              <div>
+                <span class="module-tag" style="background:rgba(255,255,255,0.18);color:#fff;">TRANSITION</span>
+                <h3>平滑属性过渡与阻尼手感</h3>
+                <p>将原本固定宽度的 <code>left</code> 偏移升级为百分比 <code>translateX(-25% * index)</code>，在任意屏幕尺寸下均可保持精准无缝轮播。</p>
+              </div>
+              <div class="slide-mock">
+                <div class="slide-mock__row"><span>transition</span><span>transform 0.65s</span></div>
+                <div class="slide-mock__row"><span>easing</span><span>cubic-bezier(.22,1,.36,1)</span></div>
+                <div class="slide-mock__row"><span>trigger</span><span>hover / click / swipe</span></div>
+              </div>
+            </article>
+
+            <article class="carousel-slide c-slide-1">
+              <div>
+                <span class="module-tag" style="background:rgba(255,255,255,0.18);color:#fff;">3D TRANSFORM</span>
+                <h3>三维透视与空间折叠</h3>
+                <p>借助 <code>perspective</code> 与 <code>preserve-3d</code> 构建真实立体景深，使网页元素突破二维平面限制，呈现精致的物理折纸质感。</p>
+              </div>
+              <div class="slide-mock">
+                <div class="slide-mock__row"><span>perspective</span><span>900px</span></div>
+                <div class="slide-mock__row"><span>transform-style</span><span>preserve-3d</span></div>
+                <div class="slide-mock__row"><span>event</span><span>transitionend</span></div>
+              </div>
+            </article>
+
+            <article class="carousel-slide c-slide-2">
+              <div>
+                <span class="module-tag" style="background:rgba(255,255,255,0.18);color:#fff;">@KEYFRAMES</span>
+                <h3>多阶段关键帧与粒子回收</h3>
+                <p>使用 <code>@keyframes</code> 实现表针连续运行、标题滑入及进度条推进，并配合 <code>animationend</code> 及时释放临时节点，保持长时间运行零卡顿。</p>
+              </div>
+              <div class="slide-mock">
+                <div class="slide-mock__row"><span>animation</span><span>clockRotate infinite</span></div>
+                <div class="slide-mock__row"><span>play-state</span><span>running / paused</span></div>
+                <div class="slide-mock__row"><span>cleanup</span><span>animationend</span></div>
+              </div>
+            </article>
+
+            <article class="carousel-slide c-slide-3">
+              <div>
+                <span class="module-tag" style="background:rgba(255,255,255,0.18);color:#fff;">RESPONSIVE UX</span>
+                <h3>PC 键鼠与移动端触控合一</h3>
+                <p>通过 <code>TouchEvents</code> 与 <code>PointerEvents</code> 统一交互入口，确保 44pt 触控热区、自适应弹性布局与无障碍减弱动效偏好全面落地。</p>
+              </div>
+              <div class="slide-mock">
+                <div class="slide-mock__row"><span>touch target</span><span>&gt;= 44 × 44 pt</span></div>
+                <div class="slide-mock__row"><span>grid rhythm</span><span>8px spacing scale</span></div>
+                <div class="slide-mock__row"><span>a11y</span><span>prefers-reduced-motion</span></div>
+              </div>
+            </article>
+          </div>
+
+          <button id="prevCarBtn" class="carousel-arrow carousel-arrow--prev" type="button" aria-label="上一张">‹</button>
+          <button id="nextCarBtn" class="carousel-arrow carousel-arrow--next" type="button" aria-label="下一张">›</button>
+        </div>
+      </section>
+
+      <!-- PART B: Draggable Showcase Rail & Live Aesthetic Swapper (pra06-10) -->
+      <section class="card studio-section reveal reveal-d1">
+        <div class="carousel-top">
+          <div>
+            <h2 class="section-title" style="font-size:22px;">B. 手势拖拽橱窗与 UI 设计系统实时换装</h2>
+            <p class="lead-text" style="font-size:13.5px;">借鉴范例 <code>pra06-10</code> 的横向拖拽滚动容器与点击换装机制，实时切换六大国际主流 UI 审美风格。</p>
+          </div>
+          <a href="index.html" class="btn btn-soft btn-pill-sm">返回首页总览</a>
+        </div>
+
+        <div class="studio-stage">
+          <div class="preview-canvas">
+            <div id="morphWidget" class="morph-widget" data-theme="apple">
+              <span id="widgetBadge" class="morph-widget__badge">Apple HIG · Layout</span>
+              <h4 id="widgetTitle">清晰 · 克制 · 深度</h4>
+              <p id="widgetDesc">大圆角玻璃层级、充足负空间、44pt 最小触控热区与自然阻尼动效，让内容成为绝对主角。</p>
+              <span class="morph-widget__cta">体验交互反馈</span>
+            </div>
+          </div>
+
+          <div class="studio-info">
+            <span class="module-tag" style="width:fit-content;">当前选中规范</span>
+            <h3 id="specHeading">Apple Human Interface Guidelines</h3>
+            <p id="specSummary">本项目主视觉所采用的审美基准：以浅暖灰画布（#F5F5F7）衬托纯白卡片与毛玻璃导航，强调阅读顺序、8pt 空间网格与流畅自适应布局。</p>
+            <pre class="code-box" id="specCode"></pre>
+          </div>
+        </div>
+
+        <div class="drag-rail-wrap">
+          <div class="drag-rail-head">
+            <span>左右拖拽下方卡片轨道（PC 鼠标拖拽 / 手机手指滑动），点击卡片即可无缝切换上方组件审美</span>
+            <span class="module-tag" id="dragStatus">cursor: grab</span>
+          </div>
+          <div id="draggableRail" aria-label="可拖拽 UI 设计系统选择轨道">
+            <div class="style-card is-selected" data-key="apple">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#f5f5f7,#dbeafe);border:1px solid #bfdbfe;"></div>
+              <div class="style-card__title">Apple HIG</div>
+              <div class="style-card__meta">清晰留白 · 24px 圆角</div>
+            </div>
+            <div class="style-card" data-key="material">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#f3edf7,#d0bcff);"></div>
+              <div class="style-card__title">Material Design 3</div>
+              <div class="style-card__meta">动态色彩 · 28px 胶囊</div>
+            </div>
+            <div class="style-card" data-key="fluent">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#ebf3fc,#60a5fa);"></div>
+              <div class="style-card__title">Fluent 2 Design</div>
+              <div class="style-card__meta">亚克力材质 · 12px 柔和</div>
+            </div>
+            <div class="style-card" data-key="carbon">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#161616,#0f62fe);"></div>
+              <div class="style-card__title">IBM Carbon</div>
+              <div class="style-card__meta">瑞士网格 · 0px 锐利工业</div>
+            </div>
+            <div class="style-card" data-key="atlassian">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#e9f2ff,#0c66e4);"></div>
+              <div class="style-card__title">Atlassian Design</div>
+              <div class="style-card__meta">高效协作 · 8px 紧凑间距</div>
+            </div>
+            <div class="style-card" data-key="antd">
+              <div class="style-card__swatch" style="background:linear-gradient(135deg,#e6f4ff,#1677ff);"></div>
+              <div class="style-card__title">Ant Design</div>
+              <div class="style-card__meta">中后台秩序 · 8px 规整圆角</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <span>实验 5-4 · 焦点轮播与手势拖拽设计橱窗（融合 pra06-9 &amp; pra06-10）</span>
+      <a href="index.html" style="color:var(--accent-blue);font-weight:600;">← 返回首页总览</a>
+    </div>
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      /* ---------------- PART A: Carousel ---------------- */
+      const shell = document.getElementById('carouselShell');
+      const viewport = document.getElementById('carouselViewport');
+      const track = document.getElementById('carouselTrack');
+      const tabs = document.querySelectorAll('.carousel-tab');
+      const prevBtn = document.getElementById('prevCarBtn');
+      const nextBtn = document.getElementById('nextCarBtn');
+      const stateTag = document.getElementById('carouselStateTag');
+
+      let slideIdx = 0;
+      const totalSlides = tabs.length;
+      let autoTimer = null;
+
+      function renderSlide(idx) {
+        slideIdx = (idx + totalSlides) % totalSlides;
+        track.style.transform = 'translateX(-' + (slideIdx * 25) + '%)';
+        tabs.forEach(function (tab, i) {
+          const active = i === slideIdx;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-selected', String(active));
+          // Restart progress bar keyframe cleanly
+          const bar = tab.querySelector('.carousel-tab__bar');
+          if (bar) {
+            bar.style.animation = 'none';
+            void bar.offsetWidth;
+            bar.style.animation = '';
+          }
+        });
+      }
+
+      function startAuto() {
+        stopAuto();
+        shell.classList.remove('is-paused');
+        stateTag.textContent = '自动轮播中 · 4s';
+        autoTimer = setInterval(function () {
+          renderSlide(slideIdx + 1);
+        }, 4000);
+      }
+
+      function stopAuto() {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+        }
+        shell.classList.add('is-paused');
+        stateTag.textContent = '交互悬停已暂停';
+      }
+
+      prevBtn.addEventListener('click', function () { renderSlide(slideIdx - 1); });
+      nextBtn.addEventListener('click', function () { renderSlide(slideIdx + 1); });
+
+      tabs.forEach(function (tab) {
+        const idx = parseInt(tab.dataset.slide, 10);
+        tab.addEventListener('mouseenter', function () {
+          stopAuto();
+          renderSlide(idx);
+        });
+        tab.addEventListener('click', function () {
+          renderSlide(idx);
+        });
+      });
+
+      shell.addEventListener('mouseenter', stopAuto);
+      shell.addEventListener('mouseleave', startAuto);
+
+      // Mobile horizontal swipe for carousel
+      let carStartX = 0;
+      viewport.addEventListener('touchstart', function (e) {
+        stopAuto();
+        carStartX = e.touches[0].clientX;
+      }, { passive: true });
+      viewport.addEventListener('touchend', function (e) {
+        const dx = e.changedTouches[0].clientX - carStartX;
+        if (Math.abs(dx) > 42) {
+          renderSlide(dx < 0 ? slideIdx + 1 : slideIdx - 1);
+        }
+        startAuto();
+      });
+
+      startAuto();
+
+      /* ---------------- PART B: Draggable Rail & Swapper ---------------- */
+      const rail = document.getElementById('draggableRail');
+      const dragStatus = document.getElementById('dragStatus');
+      const styleCards = document.querySelectorAll('.style-card');
+      const morphWidget = document.getElementById('morphWidget');
+      const widgetBadge = document.getElementById('widgetBadge');
+      const widgetTitle = document.getElementById('widgetTitle');
+      const widgetDesc = document.getElementById('widgetDesc');
+      const specHeading = document.getElementById('specHeading');
+      const specSummary = document.getElementById('specSummary');
+      const specCode = document.getElementById('specCode');
+
+      const THEMES = {
+        apple: {
+          badge: 'Apple HIG · Layout',
+          title: '清晰 · 克制 · 深度',
+          desc: '大圆角玻璃层级、充足负空间、44pt 最小触控热区与自然阻尼动效，让内容成为绝对主角。',
+          heading: 'Apple Human Interface Guidelines',
+          summary: '本项目主视觉采用的审美基准：以浅暖灰画布（#F5F5F7）衬托纯白卡片与毛玻璃导航，强调清晰视觉层级与流畅响应式自适应。',
+          code: 'border-radius: 24px;\nbackdrop-filter: blur(20px) saturate(180%);\nmin-touch-target: 44px;'
+        },
+        material: {
+          badge: 'Material Design 3',
+          title: '动态色彩 · 柔和材质',
+          desc: '以莫奈动态取色与大圆角容器为核心，通过柔和色调表面（Surface Tint）表达海拔层级。',
+          heading: 'Google Material Design 3',
+          summary: '强调 Canonical Layouts 规范布局与情感化胶囊组件，适合跨移动端与平板的现代消费级 Web 应用。',
+          code: 'border-radius: 28px;\nbackground: #F3EDF7;\nprimary-accent: #6750A4;'
+        },
+        fluent: {
+          badge: 'Microsoft Fluent 2',
+          title: '亚克力光感 · 轻盈高效',
+          desc: '结合云母（Mica）与亚克力通透层、柔和微阴影与清晰的聚焦态描边，兼顾桌面生产力与现代感。',
+          heading: 'Microsoft Fluent 2 Design System',
+          summary: '注重跨端流式栅格与组件一致性，交互反馈克制细腻，适合办公协作及桌面级 Web 工具。',
+          code: 'border-radius: 12px;\naccent-color: #0F6CBD;\nelevation: 0 8px 20px rgba(0,120,212,.14);'
+        },
+        carbon: {
+          badge: 'IBM Carbon · 8px Grid',
+          title: '瑞士网格 · 理性精准',
+          desc: '极简零圆角几何轮廓、高对比度深色工业美学与严苛的 2x 8px 间距标尺，传递工程可靠性。',
+          heading: 'IBM Carbon Design System',
+          summary: '为本项目的间距标尺（4/8/16/24/32/48/64px）提供灵感，擅长数据密集型仪表盘与专业工程工具。',
+          code: 'border-radius: 0px;\nspacing-scale: 8px (2x Grid);\nbackground: #161616; accent: #0F62FE;'
+        },
+        atlassian: {
+          badge: 'Atlassian Design',
+          title: '清晰秩序 · 团队协作',
+          desc: '高可读性中性灰阶搭配明快的品牌蓝，依托 8px 原子间距体系让复杂工作流保持一目了然。',
+          heading: 'Atlassian Design System',
+          summary: '强调信息密度与清晰度的平衡，适合敏捷看板、文档平台及多角色协作系统。',
+          code: 'border-radius: 10px;\nspacing-unit: 8px;\ntext-primary: #172B4D; brand: #0C66E4;'
+        },
+        antd: {
+          badge: 'Ant Design · Layout',
+          title: '自然确定 · 规整秩序',
+          desc: '24 栅格经典布局体系与 8px 模数，提供高确定性的交互反馈与开箱即用的企业级视觉规范。',
+          heading: 'Ant Design Layout Spec',
+          summary: '中文信息排版友好度极高，以清晰的功能分区和稳健的视觉层次服务复杂企业级 Web 应用。',
+          code: 'border-radius: 8px;\ngrid-columns: 24;\nbrand-blue: #1677FF;'
+        }
+      };
+
+      function applyTheme(key) {
+        const t = THEMES[key] || THEMES.apple;
+        morphWidget.setAttribute('data-theme', key);
+        widgetBadge.textContent = t.badge;
+        widgetTitle.textContent = t.title;
+        widgetDesc.textContent = t.desc;
+        specHeading.textContent = t.heading;
+        specSummary.textContent = t.summary;
+        specCode.textContent = t.code;
+        styleCards.forEach(function (c) {
+          c.classList.toggle('is-selected', c.dataset.key === key);
+        });
+      }
+
+      // Unified Mouse + Touch Dragging (upgraded from pra06-10)
+      let isDown = false;
+      let hasDragged = false;
+      let startX = 0;
+      let initialScroll = 0;
+
+      function getClientX(e) {
+        return (e.touches && e.touches.length > 0) ? e.touches[0].clientX : e.clientX;
+      }
+
+      function onDragStart(e) {
+        isDown = true;
+        hasDragged = false;
+        startX = getClientX(e);
+        initialScroll = rail.scrollLeft;
+        rail.classList.add('is-grabbing');
+        dragStatus.textContent = 'cursor: grabbing';
+      }
+
+      function onDragMove(e) {
+        if (!isDown) return;
+        const delta = getClientX(e) - startX;
+        if (Math.abs(delta) > 6) {
+          hasDragged = true;
+        }
+        rail.scrollLeft = initialScroll - delta;
+      }
+
+      function onDragEnd() {
+        isDown = false;
+        rail.classList.remove('is-grabbing');
+        dragStatus.textContent = 'cursor: grab';
+      }
+
+      rail.addEventListener('mousedown', onDragStart);
+      rail.addEventListener('mousemove', onDragMove);
+      window.addEventListener('mouseup', onDragEnd);
+      rail.addEventListener('touchstart', onDragStart, { passive: true });
+      rail.addEventListener('touchmove', onDragMove, { passive: true });
+      rail.addEventListener('touchend', onDragEnd);
+
+      styleCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          if (hasDragged) return; // Prevent accidental click right after dragging
+          applyTheme(this.dataset.key);
+        });
+      });
+
+      applyTheme('apple');
+    })();
+  </script>
+</body>
+</html>
