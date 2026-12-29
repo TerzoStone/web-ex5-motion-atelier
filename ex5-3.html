@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>5.3 星穹精密时计与 @keyframes 动画 — Motion Atelier</title>
+  <link rel="stylesheet" href="css/design-system.css">
+  <style>
+    body.theme-dark {
+      background:
+        radial-gradient(circle at 50% 24%, #17213a 0%, #0a0d16 55%, #05070c 100%);
+      min-height: 100vh;
+    }
+
+    /* Full-Page Starfield Canvas (Behind Content, Clickable for Ripple Stars) */
+    #starCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    /* Ambient Persistent Twinkling Background Stars */
+    .ambient-star {
+      position: absolute;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px rgba(147, 197, 253, 0.9);
+      animation: ambientTwinkle var(--dur, 3.2s) ease-in-out var(--delay, 0s) infinite;
+    }
+
+    @keyframes ambientTwinkle {
+      0%, 100% { opacity: 0.22; transform: scale(0.8); }
+      50% { opacity: 0.95; transform: scale(1.25); }
+    }
+
+    .star-particle {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff 0%, #93c5fd 55%, transparent 100%);
+      box-shadow: 0 0 12px rgba(147, 197, 253, 0.85);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: starTwinkle var(--star-dur, 2.2s) ease-in-out forwards;
+    }
+
+    @keyframes starTwinkle {
+      0% {
+        opacity: 0;
+        transform: scale(0.3) rotate(0deg);
+      }
+      45% {
+        opacity: 1;
+        transform: scale(1.15) rotate(45deg);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(0.2) rotate(90deg);
+      }
+    }
+
+    /* Click/Tap Cosmic Ripple Burst */
+    .cosmic-ripple {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      margin: -9px 0 0 -9px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(125, 211, 252, 0.9);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.6);
+      pointer-events: none;
+      z-index: 10;
+      animation: rippleExpand 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes rippleExpand {
+      0% { transform: scale(0.4); opacity: 0.95; }
+      100% { transform: scale(7.5); opacity: 0; }
+    }
+
+    .astro-shell {
+      position: relative;
+      z-index: 2;
+    }
+
+    .astro-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
+      gap: var(--space-6);
+      align-items: center;
+      margin-top: var(--space-5);
+    }
+
+    /* Precision Astronomy Chronometer Stage */
+    .chronometer-panel {
+      padding: var(--space-6) var(--space-5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-5);
+      background: rgba(17, 22, 34, 0.66);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .clock-bezel {
+      position: relative;
+      width: min(76vw, 330px);
+      height: min(76vw, 330px);
+      border-radius: 50%;
+      padding: 12px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.03));
+      box-shadow:
+        0 26px 64px rgba(0, 0, 0, 0.65),
+        0 0 60px rgba(0, 113, 227, 0.22),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+
+    .clock-face {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 42%, #18233a 0%, #0b101d 70%, #060911 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .clock-dial-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Orbiting Halo Accent */
+    .clock-orbit {
+      position: absolute;
+      inset: 28px;
+      border-radius: 50%;
+      border: 1px dashed rgba(125, 211, 252, 0.2);
+      animation: clockRotate 40s linear infinite;
+    }
+
+    /* Hands powered by CSS3 @keyframes */
+    .hand-pivot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 0;
+      height: 0;
+      animation-name: clockRotate;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+      animation-play-state: var(--play-state, running);
+    }
+
+    #hourPivot {
+      animation-duration: var(--hour-dur, 43200s);
+      animation-delay: var(--hour-delay, 0s);
+    }
+
+    #minutePivot {
+      animation-duration: var(--min-dur, 3600s);
+      animation-delay: var(--min-delay, 0s);
+    }
+
+    #secondPivot {
+      animation-duration: var(--sec-dur, 60s);
+      animation-delay: var(--sec-delay, 0s);
+    }
+
+    @keyframes clockRotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .hand {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      border-radius: 99px;
+    }
+
+    .hand--hour {
+      width: 7px;
+      height: 74px;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+    }
+
+    .hand--minute {
+      width: 4.5px;
+      height: 108px;
+      background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+    }
+
+    .hand--second {
+      width: 2.2px;
+      height: 126px;
+      bottom: -22px;
+      background: linear-gradient(180deg, #ff453a 0%, #ff9f0a 100%);
+      box-shadow: 0 0 14px rgba(255, 69, 58, 0.75);
+    }
+
+    .clock-cap {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 14px;
+      height: 14px;
+      margin: -7px 0 0 -7px;
+      border-radius: 50%;
+      background: #ff453a;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 12px rgba(255, 69, 58, 0.65);
+      z-index: 6;
+    }
+
+    .digital-readout {
+      text-align: center;
+    }
+
+    .digital-time {
+      font-family: var(--font-mono);
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+    }
+
+    .digital-date {
+      font-size: 13px;
+      color: var(--ink-tertiary);
+      margin-top: 4px;
+    }
+
+    /* Right Telemetry & Controls */
+    .astro-controls {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+      background: rgba(17, 22, 34, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .control-block h3 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .tele-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .tele-box__val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: #7dd3fc;
+    }
+
+    .tele-box__label {
+      font-size: 12px;
+      color: var(--ink-tertiary);
+      margin-top: 2px;
+    }
+
+    @media (max-width: 920px) {
+      .astro-grid {
+        grid-template-columns: 1fr;
+      }
+      .hand--hour { height: 60px; }
+      .hand--minute { height: 88px; }
+      .hand--second { height: 102px; }
+    }
+  </style>
+</head>
+<body class="theme-dark">
+  <!-- Dynamic CSS3 Starfield Particle Layer -->
+  <div id="starCanvas" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="container site-nav__inner">
+      <a href="index.html" class="site-brand">
+        <span class="site-brand__mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <line x1="12" y1="22" x2="12" y2="12"></line>
+            <line x1="22" y1="8.5" x2="12" y2="12"></line>
+            <line x1="2" y1="8.5" x2="12" y2="12"></line>
+          </svg>
+        </span>
+        <span>Motion Atelier</span>
+        <span class="site-brand__sub">5.3 关键帧时计</span>
+      </a>
+
+      <nav aria-label="主导航">
+        <ul class="nav-links">
+          <li><a href="index.html">总览</a></li>
+          <li><a href="ex5-1.html">5.1 3D 过渡</a></li>
+          <li><a href="ex5-2.html">5.2 视差切屏</a></li>
+          <li><a href="ex5-3.html" class="is-active">5.3 关键帧时计</a></li>
+          <li><a href="ex5-4.html">5.4 轮播与拖拽</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="motionToggle" class="motion-toggle" type="button" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8v4l2.5 2.5"></path>
+          </svg>
+          <span>减弱动效</span>
+        </button>
+        <button id="navBurger" class="nav-burger" type="button" aria-label="展开导航菜单" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
+    <ul class="mobile-drawer__list">
+      <li><a href="index.html"><span>总览 · Motion Atelier</span><span>00</span></a></li>
+      <li><a href="ex5-1.html"><span>5.1 3D 空间折纸与 Transition</span><span>01</span></a></li>
+      <li><a href="ex5-2.html"><span>5.2 全屏视差切屏漫游</span><span>02</span></a></li>
+      <li><a href="ex5-3.html" class="is-active"><span>5.3 星穹精密时计与 @keyframes</span><span>03</span></a></li>
+      <li><a href="ex5-4.html"><span>5.4 焦点轮播与手势拖拽橱窗</span><span>04</span></a></li>
+    </ul>
+  </div>
+
+  <main class="page-shell astro-shell">
+    <div class="container">
+      <div class="reveal">
+        <span class="eyebrow" style="background:rgba(10,132,255,0.18);color:#7dd3fc;">
+          <span class="eyebrow__dot"></span>实验 5-3 · @keyframes &amp; animationend 粒子回收
+        </span>
+        <h1 class="display-title" style="font-size:clamp(28px,4vw,44px);">星穹精密时计与关键帧动画</h1>
+        <p class="lead-text">
+          使用纯 CSS3 <code>@keyframes</code> 驱动时、分、秒三针连续旋转与星辰闪烁，结合 <code>animation-play-state</code> 随时启停，并监听 <code>animationend</code> 事件自动回收已完成的星尘 DOM 节点（点击页面空白处可释放星尘涟漪）。
+        </p>
+      </div>
+
+      <div class="astro-grid">
+        <!-- Left: Chronometer Dial -->
+        <section class="card chronometer-panel reveal reveal-d1">
+          <div class="clock-bezel" id="clockBezel">
+            <div class="clock-face">
+              <!-- Precision SVG Dial Marks -->
+              <svg class="clock-dial-svg" viewBox="0 0 300 300" aria-hidden="true" id="dialSvg">
+                <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"></circle>
+                <text x="150" y="48" text-anchor="middle" fill="#e2e8f0" font-size="16" font-weight="700" font-family="system-ui">12</text>
+                <text x="256" y="156" text-anchor="middle" fill="#e2e8f0" font-size="16" font-weight="700" font-family="system-ui">3</text>
+                <text x="150" y="264" text-anchor="middle" fill="#e2e8f0" font-size="16" font-weight="700" font-family="system-ui">6</text>
+                <text x="44" y="156" text-anchor="middle" fill="#e2e8f0" font-size="16" font-weight="700" font-family="system-ui">9</text>
+              </svg>
+              <div class="clock-orbit"></div>
+
+              <!-- Animated Hands -->
+              <div id="hourPivot" class="hand-pivot"><div class="hand hand--hour"></div></div>
+              <div id="minutePivot" class="hand-pivot"><div class="hand hand--minute"></div></div>
+              <div id="secondPivot" class="hand-pivot"><div class="hand hand--second"></div></div>
+              <div class="clock-cap"></div>
+            </div>
+          </div>
+
+          <div class="digital-readout">
+            <div id="digitalTime" class="digital-time">00:00:00</div>
+            <div id="digitalDate" class="digital-date">实时同步本地时间 · CSS3 @keyframes 驱动</div>
+          </div>
+        </section>
+
+        <!-- Right: Animation Controls & Telemetry -->
+        <aside class="card astro-controls reveal reveal-d2">
+          <div class="control-block">
+            <h3>时钟运行模式（animation-duration）</h3>
+            <div class="segmented" id="modeSegment">
+              <button class="segmented__btn is-active" type="button" data-mode="realtime">实时校时 (1×)</button>
+              <button class="segmented__btn" type="button" data-mode="fast">范例演示 (12×)</button>
+              <button class="segmented__btn" type="button" data-mode="hyper">极速巡航 (120×)</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <h3>播放控制（animation-play-state）</h3>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="playPauseBtn" class="btn btn-primary" type="button">暂停指针动画</button>
+              <button id="burstBtn" class="btn btn-secondary" type="button">释放星尘波纹</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <h3>星穹粒子密度</h3>
+            <div class="segmented" id="densitySegment">
+              <button class="segmented__btn" type="button" data-interval="360">静谧</button>
+              <button class="segmented__btn is-active" type="button" data-interval="160">标准</button>
+              <button class="segmented__btn" type="button" data-interval="75">繁星</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <h3>DOM 粒子内存回收监控（animationend）</h3>
+            <div class="telemetry-grid">
+              <div class="tele-box">
+                <div id="activeStarsVal" class="tele-box__val">0</div>
+                <div class="tele-box__label">当前活跃星尘节点</div>
+              </div>
+              <div class="tele-box">
+                <div id="recycledStarsVal" class="tele-box__val">0</div>
+                <div class="tele-box__label">已自动回收节点数</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <a href="ex5-2.html" class="btn btn-secondary btn-pill-sm">← 上一实验</a>
+            <a href="ex5-4.html" class="btn btn-primary btn-pill-sm">下一实验：轮播与拖拽 →</a>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer astro-shell">
+    <div class="container site-footer__inner">
+      <span>实验 5-3 · CSS3 @keyframes 时钟与动态星尘粒子</span>
+      <a href="index.html" style="color:#7dd3fc;font-weight:600;">← 返回首页总览</a>
+    </div>
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      const dialSvg = document.getElementById('dialSvg');
+      const clockBezel = document.getElementById('clockBezel');
+      const starCanvas = document.getElementById('starCanvas');
+      const digitalTime = document.getElementById('digitalTime');
+      const digitalDate = document.getElementById('digitalDate');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const burstBtn = document.getElementById('burstBtn');
+      const activeStarsVal = document.getElementById('activeStarsVal');
+      const recycledStarsVal = document.getElementById('recycledStarsVal');
+      const modeBtns = document.querySelectorAll('#modeSegment .segmented__btn');
+      const densityBtns = document.querySelectorAll('#densitySegment .segmented__btn');
+
+      // 1. Render 60 precision SVG dial ticks
+      for (let i = 0; i < 60; i++) {
+        const isMajor = i % 5 === 0;
+        const angle = (i * 6) * Math.PI / 180;
+        const rOuter = 136;
+        const rInner = isMajor ? 123 : 129;
+        const x1 = 150 + Math.sin(angle) * rInner;
+        const y1 = 150 - Math.cos(angle) * rInner;
+        const x2 = 150 + Math.sin(angle) * rOuter;
+        const y2 = 150 - Math.cos(angle) * rOuter;
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1.toFixed(1));
+        line.setAttribute('y1', y1.toFixed(1));
+        line.setAttribute('x2', x2.toFixed(1));
+        line.setAttribute('y2', y2.toFixed(1));
+        line.setAttribute('stroke', isMajor ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.26)');
+        line.setAttribute('stroke-width', isMajor ? '2.2' : '1.1');
+        line.setAttribute('stroke-linecap', 'round');
+        dialSvg.appendChild(line);
+      }
+
+      // 2. Sync CSS3 animation negative animation-delay to exact wall-clock time
+      function applyClockMode(mode) {
+        const now = new Date();
+        const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+        const min = now.getMinutes() * 60 + sec;
+        const hr = (now.getHours() % 12) * 3600 + min;
+
+        let secDur = 60, minDur = 3600, hrDur = 43200;
+        if (mode === 'fast') {
+          secDur = 5; minDur = 30; hrDur = 180;
+        } else if (mode === 'hyper') {
+          secDur = 0.6; minDur = 12; hrDur = 72;
+        }
+
+        clockBezel.style.setProperty('--sec-dur', secDur + 's');
+        clockBezel.style.setProperty('--min-dur', minDur + 's');
+        clockBezel.style.setProperty('--hour-dur', hrDur + 's');
+
+        if (mode === 'realtime') {
+          clockBezel.style.setProperty('--sec-delay', (-sec).toFixed(2) + 's');
+          clockBezel.style.setProperty('--min-delay', (-min).toFixed(2) + 's');
+          clockBezel.style.setProperty('--hour-delay', (-hr).toFixed(2) + 's');
+        } else {
+          clockBezel.style.setProperty('--sec-delay', '0s');
+          clockBezel.style.setProperty('--min-delay', '0s');
+          clockBezel.style.setProperty('--hour-delay', '0s');
+        }
+
+        // Restart animation cleanly when switching mode
+        ['hourPivot', 'minutePivot', 'secondPivot'].forEach(function (id) {
+          const el = document.getElementById(id);
+          el.style.animationName = 'none';
+          void el.offsetWidth;
+          el.style.animationName = 'clockRotate';
+        });
+      }
+
+      function updateDigitalClock() {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        digitalTime.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+        digitalDate.textContent = now.getFullYear() + ' 年 ' + (now.getMonth() + 1) + ' 月 ' + now.getDate() + ' 日 · CSS3 @keyframes 实时驱动';
+      }
+
+      applyClockMode('realtime');
+      updateDigitalClock();
+      setInterval(updateDigitalClock, 1000);
+
+      // Mode buttons
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          modeBtns.forEach(function (b) { b.classList.remove('is-active'); });
+          this.classList.add('is-active');
+          applyClockMode(this.dataset.mode);
+        });
+      });
+
+      // Play / Pause via CSS animation-play-state
+      let isPaused = false;
+      playPauseBtn.addEventListener('click', function () {
+        isPaused = !isPaused;
+        clockBezel.style.setProperty('--play-state', isPaused ? 'paused' : 'running');
+        this.textContent = isPaused ? '继续指针动画' : '暂停指针动画';
+      });
+
+      // 3. Dynamic Starfield Particles with animationend cleanup
+      let starIntervalMs = 160;
+      let starTimer = null;
+      let activeStars = 0;
+      let recycledStars = 0;
+
+      function updateTelemetry() {
+        activeStarsVal.textContent = activeStars;
+        recycledStarsVal.textContent = recycledStars;
+      }
+
+      function spawnStar(x, y) {
+        if (document.body.classList.contains('reduce-motion')) return;
+        const star = document.createElement('span');
+        star.className = 'star-particle';
+        const size = 2.5 + Math.random() * 5.5;
+        const dur = 1.4 + Math.random() * 2.0;
+        star.style.width = size + 'px';
+        star.style.height = size + 'px';
+        star.style.left = (typeof x === 'number' ? x : Math.random() * window.innerWidth) + 'px';
+        star.style.top = (typeof y === 'number' ? y : Math.random() * window.innerHeight) + 'px';
+        star.style.setProperty('--star-dur', dur.toFixed(2) + 's');
+
+        activeStars++;
+        updateTelemetry();
+
+        star.addEventListener('animationend', function () {
+          if (star.parentNode) {
+            star.parentNode.removeChild(star);
+          }
+          activeStars = Math.max(0, activeStars - 1);
+          recycledStars++;
+          updateTelemetry();
+        });
+
+        starCanvas.appendChild(star);
+      }
+
+      function startStarLoop() {
+        if (starTimer) clearInterval(starTimer);
+        starTimer = setInterval(function () {
+          spawnStar();
+        }, starIntervalMs);
+      }
+
+      // Seed ambient persistent twinkling stars + initial dynamic particles
+      for (let i = 0; i < 28; i++) {
+        const amb = document.createElement('span');
+        amb.className = 'ambient-star';
+        const s = 1.8 + (i % 4) * 0.9;
+        amb.style.width = s + 'px';
+        amb.style.height = s + 'px';
+        amb.style.left = ((i * 37 + 11) % 96 + 2) + '%';
+        amb.style.top = ((i * 53 + 7) % 92 + 4) + '%';
+        amb.style.setProperty('--dur', (2.4 + (i % 5) * 0.65).toFixed(2) + 's');
+        amb.style.setProperty('--delay', (-(i * 0.37)).toFixed(2) + 's');
+        starCanvas.appendChild(amb);
+      }
+      for (let i = 0; i < 18; i++) {
+        spawnStar();
+      }
+      startStarLoop();
+
+      densityBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          densityBtns.forEach(function (b) { b.classList.remove('is-active'); });
+          this.classList.add('is-active');
+          starIntervalMs = parseInt(this.dataset.interval, 10);
+          startStarLoop();
+        });
+      });
+
+      // Click/Tap Ripple + Mini Star Burst
+      function triggerRipple(cx, cy) {
+        const ripple = document.createElement('span');
+        ripple.className = 'cosmic-ripple';
+        ripple.style.left = cx + 'px';
+        ripple.style.top = cy + 'px';
+        ripple.addEventListener('animationend', function () {
+          ripple.remove();
+        });
+        document.body.appendChild(ripple);
+        for (let i = 0; i < 6; i++) {
+          spawnStar(cx + (Math.random() - 0.5) * 90, cy + (Math.random() - 0.5) * 90);
+        }
+      }
+
+      burstBtn.addEventListener('click', function () {
+        const rect = clockBezel.getBoundingClientRect();
+        triggerRipple(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      });
+
+      document.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button, a, .site-nav, .mobile-drawer')) return;
+        triggerRipple(e.clientX, e.clientY);
+      });
+    })();
+  </script>
+</body>
+</html>
