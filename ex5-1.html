@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>5.1 3D 空间折纸与 Transition 过渡 — Motion Atelier</title>
+  <link rel="stylesheet" href="css/design-system.css">
+  <style>
+    .lab-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
+      gap: var(--space-5);
+      align-items: start;
+      margin-top: var(--space-5);
+    }
+
+    /* 3D Interactive Stage */
+    .stage-card {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    .stage-status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--bg-surface-muted);
+      color: var(--ink-secondary);
+      transition: all 0.3s var(--ease-apple);
+    }
+
+    .status-pill__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .status-pill.is-running {
+      background: rgba(0, 113, 227, 0.12);
+      color: var(--accent-blue);
+    }
+    .status-pill.is-running .status-pill__dot {
+      background: var(--accent-blue);
+      box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.2);
+    }
+
+    .status-pill.is-done {
+      background: rgba(18, 184, 134, 0.14);
+      color: #099268;
+    }
+    .status-pill.is-done .status-pill__dot {
+      background: #12b886;
+    }
+
+    .stage-viewport {
+      position: relative;
+      height: 440px;
+      border-radius: var(--radius-md);
+      background:
+        radial-gradient(circle at 50% 45%, rgba(0, 113, 227, 0.08) 0%, transparent 62%),
+        linear-gradient(180deg, #fafbfc 0%, #eff2f8 100%);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      perspective: 900px;
+      perspective-origin: 50% 46%;
+      isolation: isolate;
+      contain: paint;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .stage-viewport:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle Engineering Grid Floor */
+    .stage-viewport::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.035) 1px, transparent 1px);
+      background-size: 32px 32px;
+      pointer-events: none;
+    }
+
+    .stage-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Camera Rig (Rotated by Mouse/Touch Drag) */
+    .camera-rig {
+      width: 200px;
+      height: 200px;
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(-24deg) rotateY(-34deg);
+      transition: transform 0.65s var(--ease-apple);
+    }
+
+    .camera-rig.is-dragging {
+      transition: none;
+    }
+
+    .camera-rig.is-orbiting {
+      animation: cubeAutoOrbit 14s linear infinite;
+    }
+
+    @keyframes cubeAutoOrbit {
+      0% { transform: rotateX(-24deg) rotateY(0deg); }
+      100% { transform: rotateX(-24deg) rotateY(360deg); }
+    }
+
+    /* 6 Origami Faces (Faithful to ex5-1 sequential transition-delay & transform-origin) */
+    .cube-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #ffffff;
+      font-weight: 700;
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      box-shadow: inset 0 0 24px rgba(255, 255, 255, 0.22), 0 10px 24px rgba(0, 0, 0, 0.08);
+      opacity: var(--face-opacity, 0.82);
+      backface-visibility: visible;
+      transform: translate3d(0, 0, 0);
+      transition-property: transform, opacity;
+      transition-duration: var(--face-dur, 0.55s);
+      transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cube-face__num {
+      font-size: 40px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    }
+
+    .cube-face__tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      opacity: 0.92;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    /* Individual Face Origins & Staggered Delays */
+    #face1 {
+      background: linear-gradient(135deg, rgba(0, 113, 227, 0.9), rgba(56, 189, 248, 0.85));
+      transform-origin: left center;
+      transition-delay: calc(var(--step-delay, 0.35s) * 0);
+      z-index: 6;
+    }
+    #face2 {
+      background: linear-gradient(135deg, rgba(88, 86, 214, 0.9), rgba(167, 139, 250, 0.85));
+      transform-origin: center bottom;
+      transition-delay: calc(var(--step-delay, 0.35s) * 1);
+      z-index: 5;
+    }
+    #face3 {
+      background: linear-gradient(135deg, rgba(18, 184, 134, 0.9), rgba(52, 211, 153, 0.85));
+      transform-origin: right center;
+      transition-delay: calc(var(--step-delay, 0.35s) * 2);
+      z-index: 4;
+    }
+    #face4 {
+      background: linear-gradient(135deg, rgba(255, 149, 0, 0.9), rgba(251, 191, 36, 0.85));
+      transform-origin: center top;
+      transition-delay: calc(var(--step-delay, 0.35s) * 3);
+      z-index: 3;
+    }
+    #face5 {
+      background: linear-gradient(135deg, rgba(255, 55, 95, 0.9), rgba(251, 113, 133, 0.85));
+      transform-origin: center center;
+      transition-delay: calc(var(--step-delay, 0.35s) * 4);
+      z-index: 2;
+    }
+    #face6 {
+      background: linear-gradient(135deg, rgba(29, 29, 31, 0.92), rgba(75, 85, 99, 0.88));
+      transform-origin: center center;
+      transition-delay: calc(var(--step-delay, 0.35s) * 5);
+      z-index: 1;
+    }
+
+    /* Folded Cube Target Transforms (Centered around Z = 100px) */
+    .camera-rig.is-assembled #face1 { transform: rotateY(-90deg); }
+    .camera-rig.is-assembled #face2 { transform: rotateX(-90deg); }
+    .camera-rig.is-assembled #face3 { transform: rotateY(90deg); }
+    .camera-rig.is-assembled #face4 { transform: rotateX(90deg); }
+    .camera-rig.is-assembled #face5 { transform: translateZ(200px); }
+    .camera-rig.is-assembled #face6 { transform: rotateX(180deg); }
+
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Control & Inspector Sidebar */
+    .control-panel {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+    }
+
+    .panel-group h3 {
+      margin: 0 0 var(--space-3);
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .slider-item {
+      display: grid;
+      gap: 6px;
+      margin-bottom: var(--space-4);
+    }
+
+    .slider-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .slider-head output {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--accent-blue);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      height: 28px;
+      cursor: pointer;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .preset-btn {
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--dur-fast) var(--ease-apple);
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+      background: var(--accent-blue-soft);
+    }
+
+    .preset-btn.is-active {
+      background: var(--accent-blue);
+      color: #fff;
+      border-color: var(--accent-blue);
+    }
+
+    @media (max-width: 960px) {
+      .lab-layout {
+        grid-template-columns: 1fr;
+      }
+      .stage-viewport {
+        height: 360px;
+      }
+      .camera-rig {
+        width: 160px;
+        height: 160px;
+      }
+      .camera-rig.is-assembled #face5 {
+        transform: translateZ(160px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container site-nav__inner">
+      <a href="index.html" class="site-brand">
+        <span class="site-brand__mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <line x1="12" y1="22" x2="12" y2="12"></line>
+            <line x1="22" y1="8.5" x2="12" y2="12"></line>
+            <line x1="2" y1="8.5" x2="12" y2="12"></line>
+          </svg>
+        </span>
+        <span>Motion Atelier</span>
+        <span class="site-brand__sub">5.1 3D 过渡</span>
+      </a>
+
+      <nav aria-label="主导航">
+        <ul class="nav-links">
+          <li><a href="index.html">总览</a></li>
+          <li><a href="ex5-1.html" class="is-active">5.1 3D 过渡</a></li>
+          <li><a href="ex5-2.html">5.2 视差切屏</a></li>
+          <li><a href="ex5-3.html">5.3 关键帧时计</a></li>
+          <li><a href="ex5-4.html">5.4 轮播与拖拽</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="motionToggle" class="motion-toggle" type="button" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8v4l2.5 2.5"></path>
+          </svg>
+          <span>减弱动效</span>
+        </button>
+        <button id="navBurger" class="nav-burger" type="button" aria-label="展开导航菜单" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
+    <ul class="mobile-drawer__list">
+      <li><a href="index.html"><span>总览 · Motion Atelier</span><span>00</span></a></li>
+      <li><a href="ex5-1.html" class="is-active"><span>5.1 3D 空间折纸与 Transition</span><span>01</span></a></li>
+      <li><a href="ex5-2.html"><span>5.2 全屏视差切屏漫游</span><span>02</span></a></li>
+      <li><a href="ex5-3.html"><span>5.3 星穹精密时计与 @keyframes</span><span>03</span></a></li>
+      <li><a href="ex5-4.html"><span>5.4 焦点轮播与手势拖拽橱窗</span><span>04</span></a></li>
+    </ul>
+  </div>
+
+  <main class="page-shell">
+    <div class="container">
+      <div class="reveal">
+        <span class="eyebrow"><span class="eyebrow__dot"></span>实验 5-1 · CSS3 Transition &amp; 3D Transform</span>
+        <h1 class="display-title" style="font-size:clamp(28px,4vw,44px);">3D 空间折纸与 Transition 实验室</h1>
+        <p class="lead-text">
+          利用 <code>perspective</code> 与 <code>transform-style: preserve-3d</code> 构建三维舞台，为六个玻璃平面设定独立的 <code>transform-origin</code> 与递增 <code>transition-delay</code>，并通过 <code>transitionend</code> 事件实时反馈动画完成状态。
+        </p>
+      </div>
+
+      <div class="lab-layout">
+        <!-- Left: 3D Interactive Stage -->
+        <section class="card stage-card reveal reveal-d1">
+          <div class="stage-status-bar">
+            <div id="statusPill" class="status-pill is-running" role="status" aria-live="polite">
+              <span class="status-pill__dot"></span>
+              <span id="statusText">提示：3D 折纸过渡动画开始...</span>
+            </div>
+            <span id="angleReadout" class="module-tag" style="font-family:var(--font-mono);font-size:12px;">
+              rotateX(-24deg) rotateY(-34deg)
+            </span>
+          </div>
+
+          <div id="stageViewport" class="stage-viewport" aria-label="3D 立方体交互舞台，可拖动旋转">
+            <div id="cameraRig" class="camera-rig">
+              <div id="face1" class="cube-face">
+                <span class="cube-face__num">1</span>
+                <span class="cube-face__tag">rotateY(-90°)</span>
+              </div>
+              <div id="face2" class="cube-face">
+                <span class="cube-face__num">2</span>
+                <span class="cube-face__tag">rotateX(-90°)</span>
+              </div>
+              <div id="face3" class="cube-face">
+                <span class="cube-face__num">3</span>
+                <span class="cube-face__tag">rotateY(90°)</span>
+              </div>
+              <div id="face4" class="cube-face">
+                <span class="cube-face__num">4</span>
+                <span class="cube-face__tag">rotateX(90°)</span>
+              </div>
+              <div id="face5" class="cube-face">
+                <span class="cube-face__num">5</span>
+                <span class="cube-face__tag">translateZ</span>
+              </div>
+              <div id="face6" class="cube-face">
+                <span class="cube-face__num">6</span>
+                <span class="cube-face__tag">rotateX(180°)</span>
+              </div>
+            </div>
+            <div class="stage-hint">鼠标拖动 / 移动端单指滑动 可自由旋转 3D 视角</div>
+          </div>
+
+          <div class="stage-toolbar">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="toggleAssembleBtn" class="btn btn-primary" type="button">展开平面</button>
+              <button id="replayBtn" class="btn btn-soft" type="button">重新播放 6 步折叠</button>
+            </div>
+            <a href="ex5-2.html" class="btn btn-secondary">下一实验：全屏切屏 →</a>
+          </div>
+        </section>
+
+        <!-- Right: Parameters & Live Code Inspector -->
+        <aside class="card control-panel reveal reveal-d2">
+          <div class="panel-group">
+            <h3>视角预设</h3>
+            <div class="preset-grid">
+              <button class="preset-btn is-active" type="button" data-rx="-24" data-ry="-34">等轴测经典</button>
+              <button class="preset-btn" type="button" data-rx="0" data-ry="0">正视平面</button>
+              <button class="preset-btn" type="button" data-rx="-58" data-ry="42">高空俯视</button>
+              <button id="orbitBtn" class="preset-btn" type="button">自动巡航旋转</button>
+            </div>
+          </div>
+
+          <div class="panel-group">
+            <h3>CSS3 参数实时调节</h3>
+            <div class="slider-item">
+              <div class="slider-head">
+                <label for="perspSlider">透视距离 perspective</label>
+                <output id="perspOut">900px</output>
+              </div>
+              <input id="perspSlider" type="range" min="400" max="1600" step="20" value="900">
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-head">
+                <label for="durSlider">单面过渡时长 duration</label>
+                <output id="durOut">0.55s</output>
+              </div>
+              <input id="durSlider" type="range" min="0.2" max="1.4" step="0.05" value="0.55">
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-head">
+                <label for="opSlider">玻璃面透明度 opacity</label>
+                <output id="opOut">0.82</output>
+              </div>
+              <input id="opSlider" type="range" min="0.35" max="1" step="0.05" value="0.82">
+            </div>
+          </div>
+
+          <div class="panel-group">
+            <h3>实时样式监视器</h3>
+            <pre class="code-box" id="liveCodeBox"></pre>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <span>实验 5-1 · CSS3 Transition 3D 立方体折纸动画</span>
+      <a href="index.html" style="color:var(--accent-blue);font-weight:600;">← 返回首页总览</a>
+    </div>
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      const stage = document.getElementById('stageViewport');
+      const rig = document.getElementById('cameraRig');
+      const face6 = document.getElementById('face6');
+      const statusPill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const angleReadout = document.getElementById('angleReadout');
+      const toggleBtn = document.getElementById('toggleAssembleBtn');
+      const replayBtn = document.getElementById('replayBtn');
+      const orbitBtn = document.getElementById('orbitBtn');
+      const perspSlider = document.getElementById('perspSlider');
+      const durSlider = document.getElementById('durSlider');
+      const opSlider = document.getElementById('opSlider');
+      const perspOut = document.getElementById('perspOut');
+      const durOut = document.getElementById('durOut');
+      const opOut = document.getElementById('opOut');
+      const codeBox = document.getElementById('liveCodeBox');
+      const presetBtns = document.querySelectorAll('.preset-btn[data-rx]');
+
+      let rx = -24;
+      let ry = -34;
+      let isAssembled = false;
+      let isOrbiting = false;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      function setStatus(state, text) {
+        statusPill.className = 'status-pill ' + (state === 'done' ? 'is-done' : 'is-running');
+        statusText.textContent = text;
+      }
+
+      function updateCamera() {
+        rig.style.transform = 'rotateX(' + rx.toFixed(0) + 'deg) rotateY(' + ry.toFixed(0) + 'deg)';
+        angleReadout.textContent = 'rotateX(' + rx.toFixed(0) + 'deg) rotateY(' + ry.toFixed(0) + 'deg)';
+        updateCodeInspector();
+      }
+
+      function updateCodeInspector() {
+        const p = perspSlider.value;
+        const d = parseFloat(durSlider.value).toFixed(2);
+        const o = parseFloat(opSlider.value).toFixed(2);
+        codeBox.innerHTML =
+          '<span class="code-cm">/* 3D 舞台与阶梯过渡 */</span>\n' +
+          '<span class="code-kw">.stage-viewport</span> {\n' +
+          '  <span class="code-prop">perspective</span>: <span class="code-num">' + p + 'px</span>;\n' +
+          '}\n' +
+          '<span class="code-kw">.camera-rig</span> {\n' +
+          '  <span class="code-prop">transform-style</span>: <span class="code-val">preserve-3d</span>;\n' +
+          '  <span class="code-prop">transform</span>: <span class="code-val">rotateX(' + rx.toFixed(0) + 'deg) rotateY(' + ry.toFixed(0) + 'deg)</span>;\n' +
+          '}\n' +
+          '<span class="code-kw">.cube-face</span> {\n' +
+          '  <span class="code-prop">opacity</span>: <span class="code-num">' + o + '</span>;\n' +
+          '  <span class="code-prop">transition</span>: <span class="code-val">transform ' + d + 's cubic-bezier(.22,1,.36,1)</span>;\n' +
+          '}';
+      }
+
+      function setAssembled(assembled) {
+        isAssembled = assembled;
+        rig.classList.toggle('is-assembled', assembled);
+        toggleBtn.textContent = assembled ? '展开为六层平面' : '折叠为 3D 立方体';
+        setStatus('running', assembled ? '提示：正在依次折叠 6 个平面...' : '提示：正在依次展开 6 个平面...');
+      }
+
+      // Listen for transitionend on face6 (last staggered face)
+      face6.addEventListener('transitionend', function (e) {
+        if (e.propertyName === 'transform') {
+          setStatus('done', isAssembled ? '提示：3D 立方体折叠动画完成！' : '提示：六面体已完全展开复位！');
+        }
+      });
+
+      // Trigger initial assembly after paint
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          setAssembled(true);
+        }, 280);
+      });
+
+      toggleBtn.addEventListener('click', function () {
+        setAssembled(!isAssembled);
+      });
+
+      replayBtn.addEventListener('click', function () {
+        setAssembled(false);
+        setTimeout(function () {
+          setAssembled(true);
+        }, 700);
+      });
+
+      // Pointer Events for unified PC Mouse + Mobile Touch rotation
+      stage.addEventListener('pointerdown', function (e) {
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        if (isOrbiting) {
+          isOrbiting = false;
+          rig.classList.remove('is-orbiting');
+          orbitBtn.classList.remove('is-active');
+        }
+        rig.classList.add('is-dragging');
+        stage.setPointerCapture(e.pointerId);
+      });
+
+      stage.addEventListener('pointermove', function (e) {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        startX = e.clientX;
+        startY = e.clientY;
+        ry += dx * 0.55;
+        rx = Math.max(-85, Math.min(85, rx - dy * 0.55));
+        presetBtns.forEach(function (b) { b.classList.remove('is-active'); });
+        updateCamera();
+      });
+
+      function endDrag() {
+        dragging = false;
+        rig.classList.remove('is-dragging');
+      }
+
+      stage.addEventListener('pointerup', endDrag);
+      stage.addEventListener('pointercancel', endDrag);
+
+      // Viewpoint presets
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          isOrbiting = false;
+          rig.classList.remove('is-orbiting');
+          orbitBtn.classList.remove('is-active');
+          presetBtns.forEach(function (b) { b.classList.remove('is-active'); });
+          btn.classList.add('is-active');
+          rx = parseFloat(btn.dataset.rx);
+          ry = parseFloat(btn.dataset.ry);
+          updateCamera();
+        });
+      });
+
+      orbitBtn.addEventListener('click', function () {
+        isOrbiting = !isOrbiting;
+        presetBtns.forEach(function (b) { b.classList.remove('is-active'); });
+        orbitBtn.classList.toggle('is-active', isOrbiting);
+        rig.classList.toggle('is-orbiting', isOrbiting);
+      });
+
+      // Parameter sliders
+      perspSlider.addEventListener('input', function () {
+        stage.style.perspective = this.value + 'px';
+        perspOut.textContent = this.value + 'px';
+        updateCodeInspector();
+      });
+
+      durSlider.addEventListener('input', function () {
+        const val = parseFloat(this.value);
+        rig.style.setProperty('--face-dur', val.toFixed(2) + 's');
+        rig.style.setProperty('--step-delay', (val * 0.65).toFixed(2) + 's');
+        durOut.textContent = val.toFixed(2) + 's';
+        updateCodeInspector();
+      });
+
+      opSlider.addEventListener('input', function () {
+        rig.style.setProperty('--face-opacity', this.value);
+        opOut.textContent = parseFloat(this.value).toFixed(2);
+        updateCodeInspector();
+      });
+
+      updateCamera();
+    })();
+  </script>
+</body>
+</html>
